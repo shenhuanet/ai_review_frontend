@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 代码审查 · 配置</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --line: #e4e7ec; --line-soft: #eef0f3;
+    --text: #1f2328; --muted: #6b7280; --faint: #9aa1ab;
+    --accent: #2563eb; --accent-soft: #eff4ff;
+    --ok: #16a34a; --ok-soft: #ecfdf3;
+    --warn: #d97706; --warn-soft: #fff7ed;
+    --err: #dc2626; --err-soft: #fef2f2;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 4px 12px rgba(16, 24, 40, .06);
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  a { color: var(--accent); }
+  code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -.01em; }
+  h2 { font-size: 16px; margin: 0; }
+  h3 { font-size: 13px; margin: 0 0 12px; color: var(--muted); font-weight: 600;
+       text-transform: uppercase; letter-spacing: .06em; }
+  .hidden { display: none !important; }
+  .muted { color: var(--muted); }
+  .sub { font-size: 12.5px; color: var(--muted); }
+
+  /* ------------------------------------------------------------ 顶栏 */
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 28px; background: rgba(255,255,255,.88);
+    border-bottom: 1px solid var(--line); backdrop-filter: blur(8px);
+  }
+  .brand { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 9px; }
+  .brand .logo {
+    width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center;
+    background: var(--accent); color: #fff; font-size: 13px;
+  }
+  .topbar-right { display: flex; align-items: center; gap: 10px; }
+  .health {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px;
+    color: var(--muted); padding: 4px 10px; border-radius: 999px;
+    border: 1px solid var(--line); background: #fff;
+  }
+  .health i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+  .health.on i { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+  .health.off i { background: var(--err); box-shadow: 0 0 0 3px var(--err-soft); }
+
+  /* ------------------------------------------------------------ 通用控件 */
+  button {
+    padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line);
+    background: #fff; color: var(--text); font: inherit; cursor: pointer;
+    transition: background .12s, border-color .12s, color .12s;
+  }
+  button:hover { background: #fafbfc; border-color: #d3d8e0; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #1d4fd8; border-color: #1d4fd8; }
+  button.danger { color: var(--err); }
+  button.danger:hover { background: var(--err-soft); border-color: #f5c2c2; }
+  button.small { padding: 5px 10px; font-size: 12.5px; }
+  button.icon {
+    padding: 4px 8px; border: none; background: transparent; color: var(--muted); font-size: 15px;
+  }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+
+  input[type=text], input[type=password], input[type=number], input[type=search], select {
+    width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line);
+    background: #fff; color: var(--text); font: inherit;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  input:disabled { background: #f8f9fb; color: var(--muted); }
+  input[readonly] { background: #f8f9fb; }
+
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 5px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .row > .field { flex: 1 1 180px; }
+  .row-btns { display: flex; gap: 8px; margin-top: 12px; }
+  .copy-row { display: flex; gap: 8px; align-items: center; }
+  .copy-row input { flex: 1; min-width: 0; }
+  .copy-row button { flex: none; white-space: nowrap; }
+
+  .badge {
+    display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 11.5px;
+    border: 1px solid var(--line); color: var(--muted); background: #fff; white-space: nowrap;
+  }
+  .badge.on { color: var(--ok); border-color: #bbe8ca; background: var(--ok-soft); }
+  .badge.off { color: var(--faint); background: #f8f9fb; }
+  .badge.warn { color: var(--warn); border-color: #f2d9ac; background: var(--warn-soft); }
+  .src { font-size: 11px; color: var(--faint); }
+
+  /* ------------------------------------------------------------ 主区 */
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 26px 28px 80px; }
+  .toolbar {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap; margin-bottom: 18px;
+  }
+  .toolbar-actions { display: flex; gap: 10px; align-items: center; }
+  .toolbar-actions input[type=search] { width: 220px; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px 16px 14px; box-shadow: var(--shadow); display: flex; flex-direction: column;
+    transition: box-shadow .15s, transform .15s;
+  }
+  .card:hover { box-shadow: 0 2px 4px rgba(16,24,40,.06), 0 10px 24px rgba(16,24,40,.08); transform: translateY(-1px); }
+  .card.is-off { opacity: .62; }
+  .card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .card-name { font-weight: 600; font-size: 15px; flex: 1; overflow: hidden;
+               text-overflow: ellipsis; white-space: nowrap; }
+  .card-path { color: var(--muted); word-break: break-all; margin-bottom: 10px; }
+  .card-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .card-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; }
+  .empty {
+    grid-column: 1 / -1; text-align: center; padding: 56px 20px; color: var(--muted);
+    background: var(--panel); border: 1px dashed var(--line); border-radius: var(--radius);
+  }
+  .empty h2 { margin-bottom: 6px; color: var(--text); }
+
+  /* ------------------------------------------------------------ 遮罩 / 弹层 */
+  .overlay {
+    position: fixed; inset: 0; z-index: 40; display: none;
+    align-items: center; justify-content: center; padding: 20px;
+    background: rgba(17, 24, 39, .32); backdrop-filter: blur(2px);
+  }
+  .overlay.open { display: flex; }
+  .modal {
+    width: min(560px, 100%); max-height: 88vh; display: flex; flex-direction: column;
+    background: var(--panel); border-radius: 14px; box-shadow: 0 24px 60px rgba(16,24,40,.22);
+    overflow: hidden;
+  }
+  .modal-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px; border-bottom: 1px solid var(--line-soft);
+  }
+  .modal-body { padding: 18px 20px; overflow-y: auto; }
+  .modal-foot {
+    display: flex; justify-content: flex-end; gap: 10px;
+    padding: 14px 20px; border-top: 1px solid var(--line-soft); background: #fbfcfd;
+  }
+
+  .results {
+    margin-top: 10px; border: 1px solid var(--line); border-radius: 10px;
+    max-height: 260px; overflow-y: auto; background: #fff;
+  }
+  .result {
+    padding: 10px 13px; border-bottom: 1px solid var(--line-soft); cursor: pointer;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .result:last-child { border-bottom: none; }
+  .result:hover { background: #fafbfc; }
+  .result.sel { background: var(--accent-soft); }
+  .result.locked { cursor: not-allowed; opacity: .55; }
+  .result-main { flex: 1; min-width: 0; }
+  .result-name { font-weight: 500; }
+  .result-path { font-size: 12px; color: var(--muted); word-break: break-all; }
+  .result-desc { font-size: 12px; color: var(--faint); margin-top: 2px;
+                 overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pad { padding: 14px; }
+
+  .check { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; cursor: pointer; }
+  .check input { width: auto; margin: 0; }
+  .divider { height: 1px; background: var(--line-soft); margin: 18px 0 4px; }
+  .hint { font-size: 12px; color: var(--faint); margin-top: 8px; }
+
+  /* ------------------------------------------------------------ 抽屉 */
+  .scrim { position: fixed; inset: 0; z-index: 45; background: rgba(17,24,39,.28); display: none; }
+  .scrim.open { display: block; }
+  #drawer {
+    position: fixed; top: 0; right: 0; z-index: 50; height: 100%; width: min(620px, 100%);
+    background: var(--panel); border-left: 1px solid var(--line);
+    box-shadow: -12px 0 40px rgba(16,24,40,.14);
+    display: flex; flex-direction: column;
+    transform: translateX(102%); transition: transform .22s ease;
+  }
+  #drawer.open { transform: none; }
+  .drawer-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px; border-bottom: 1px solid var(--line-soft);
+  }
+  .drawer-body { padding: 20px; overflow-y: auto; }
+  .drawer-body section { padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid var(--line-soft); }
+  .drawer-body section:last-child { border-bottom: none; margin-bottom: 0; }
+  #env-info .env-item { display: grid; grid-template-columns: 1fr; margin-bottom: 8px; }
+  #env-info label { font-size: 11.5px; color: var(--faint); font-family: ui-monospace, monospace; }
+
+  /* ------------------------------------------------------------ 提示 */
+  #toast {
+    position: fixed; top: 16px; left: 50%; transform: translate(-50%, -20px); z-index: 90;
+    max-width: min(560px, 92vw); padding: 10px 16px; border-radius: 10px;
+    background: #1f2328; color: #fff; font-size: 13.5px; box-shadow: 0 12px 30px rgba(16,24,40,.28);
+    opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  #toast.err { background: var(--err); }
+  #toast.ok { background: #15803d; }
+
+  #login .modal { width: 340px; }
+  #login-error { color: var(--err); font-size: 12.5px; min-height: 18px; margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<div id="toast"></div>
+
+<!-- 登录 -->
+<div id="login" class="overlay">
+  <div class="modal">
+    <div class="modal-head"><h2>AI代码审查·管理后台登录</h2></div>
+    <div class="modal-body">
+      <div class="field">
+        <label>密码</label>
+        <input type="password" id="login-password" autocomplete="current-password">
+      </div>
+      <div id="login-error"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="primary" id="login-btn" style="width:100%">登录</button>
+    </div>
+  </div>
+</div>
+
+<!-- 主页面 -->
+<div id="app" class="hidden">
+  <div class="topbar">
+    <div class="brand"><span class="logo">✦</span> AI 代码审查 · 配置</div>
+    <div class="topbar-right">
+      <span class="health" id="health"><i></i><span id="health-text">检查中</span></span>
+      <button id="drawer-btn">全局设置</button>
+      <button id="logout-btn">登出</button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="toolbar">
+      <div>
+        <h1>已上线项目</h1>
+        <div class="sub" id="proj-count"></div>
+      </div>
+      <div class="toolbar-actions">
+        <input type="search" id="filter" placeholder="筛选项目…">
+        <button class="primary" id="add-btn">+ 添加项目</button>
+      </div>
+    </div>
+    <div id="cards" class="cards"></div>
+  </div>
+</div>
+
+<!-- 添加项目 -->
+<div id="modal" class="overlay">
+  <div class="modal">
+    <div class="modal-head">
+      <h2>添加项目</h2>
+      <button class="icon" id="modal-close">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label>搜索 GitLab 项目</label>
+        <input type="search" id="gl-search" placeholder="项目名或路径片段，留空看最近活跃…">
+      </div>
+      <div class="results" id="gl-results"></div>
+
+      <div class="divider"></div>
+
+      <label class="check"><input type="checkbox" id="use-global-dt" checked> 使用全局钉钉通知（默认）</label>
+      <div id="dt-fields" class="hidden" style="margin-top:12px">
+        <div class="field"><label>钉钉 Webhook</label><input type="text" id="new-dt-webhook" placeholder="https://oapi.dingtalk.com/robot/send?access_token=..."></div>
+        <div class="field"><label>加签 Secret</label><input type="password" id="new-dt-secret" placeholder="SEC..." autocomplete="new-password" data-lpignore="true"></div>
+      </div>
+
+      <label class="check"><input type="checkbox" id="auto-hook" checked> 自动注册 Webhook 到 GitLab</label>
+      <div class="hint" id="auto-hook-hint"></div>
+    </div>
+    <div class="modal-foot">
+      <button id="modal-cancel">取消</button>
+      <button class="primary" id="modal-ok" disabled>添加</button>
+    </div>
+  </div>
+</div>
+
+<!-- 编辑项目 -->
+<div id="edit-modal" class="overlay">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="edit-title">编辑项目</h2>
+      <button class="icon" id="edit-close">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field"><label>名称</label><input type="text" id="edit-name"></div>
+      <label class="check"><input type="checkbox" id="edit-enabled"> 启用（参与审查）</label>
+      <div class="divider"></div>
+      <label class="check"><input type="checkbox" id="edit-use-global-dt" checked> 使用全局钉钉通知</label>
+      <div id="edit-dt-fields" class="hidden" style="margin-top:12px">
+        <div class="field"><label>钉钉 Webhook</label><input type="text" id="edit-dt-webhook"></div>
+        <div class="field"><label>加签 Secret</label><input type="password" id="edit-dt-secret" autocomplete="new-password" data-lpignore="true"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button id="edit-cancel">取消</button>
+      <button class="primary" id="edit-save">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 全局设置抽屉 -->
+<div class="scrim" id="drawer-scrim"></div>
+<aside id="drawer">
+  <div class="drawer-head">
+    <h2>全局设置</h2>
+    <button class="icon" id="drawer-close">✕</button>
+  </div>
+  <div class="drawer-body">
+
+    <section>
+      <h3>钉钉通知</h3>
+      <div class="field">
+        <label>Webhook <span class="src" id="dt-webhook-state"></span></label>
+        <input type="text" id="dt-webhook" placeholder="https://oapi.dingtalk.com/robot/send?access_token=...">
+      </div>
+      <div class="field">
+        <label>加签 Secret <span class="src" id="dt-secret-state"></span></label>
+        <input type="password" id="dt-secret" autocomplete="new-password" data-lpignore="true">
+      </div>
+      <div class="row-btns">
+        <button class="primary" id="dt-save">保存</button>
+      </div>
+    </section>
+
+    <section>
+      <h3>模型（LLM）</h3>
+      <div class="field">
+        <label>API Key <span class="src" id="llm-key-state"></span></label>
+        <input type="password" id="llm-key" autocomplete="new-password" data-lpignore="true">
+      </div>
+      <div class="field"><label>Base URL</label><input type="text" id="llm-base"></div>
+      <div class="field"><label>Model</label><input type="text" id="llm-model"></div>
+      <div class="row-btns">
+        <button class="primary" id="llm-save">保存</button>
+      </div>
+    </section>
+
+    <section>
+      <h3>Webhook</h3>
+      <div class="field">
+        <label>Secret Token</label>
+        <div class="copy-row">
+          <input type="text" id="wh-secret" readonly>
+          <button class="small" id="wh-secret-copy">复制</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>服务WebHook地址</label>
+        <div class="copy-row">
+          <input type="text" id="base-url" placeholder="http://<主机IP>:5107">
+          <button class="primary" id="base-save">保存</button>
+        </div>
+        <div class="hint">只填到 host[:port]，不要带 /webhook —— 代码会自动拼成「地址/webhook」。</div>
+      </div>
+    </section>
+
+    <section>
+      <h3>审查行为</h3>
+      <label class="check" style="margin-top:0">
+        <input type="checkbox" id="push-comment"> push 事件回评完整报告到 commit
+      </label>
+      <div class="hint">默认关闭。</div>
+    </section>
+
+    <section>
+      <h3>环境变量（只读）</h3>
+      <div id="env-info"></div>
+    </section>
+
+  </div>
+</aside>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const STATE = { projects: [], settings: null, env: null };
+const GL = { results: [], picked: null, seq: 0 };
+let toastTimer = null;
+
+/* ------------------------------------------------------------ 基础 */
+
+function esc(value) {
+  return String(value == null ? "" : value)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function toast(text, kind) {
+  const el = $("toast");
+  el.textContent = text || "";
+  el.className = "show " + (kind || "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = (kind || ""); }, 3600);
+}
+
+function openOverlay(id, on) {
+  $(id).classList.toggle("open", on !== false);
+}
+
+function showLogin(show) {
+  openOverlay("login", show);
+  $("app").classList.toggle("hidden", show);
+  if (show) setTimeout(() => $("login-password").focus(), 30);
+}
+
+async function api(path, opts) {
+  opts = opts || {};
+  const res = await fetch(path, {
+    method: opts.method || "GET",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  if (res.status === 401) {
+    showLogin(true);
+    throw new Error("未登录");
+  }
+  let data = {};
+  try { data = await res.json(); } catch (e) { /* 空响应体 */ }
+  if (!res.ok) throw new Error(data.detail || data.message || ("HTTP " + res.status));
+  return data;
+}
+
+/* ------------------------------------------------------------ 健康检查 */
+
+async function pollHealth() {
+  const el = $("health");
+  try {
+    const res = await fetch("/health", { credentials: "same-origin" });
+    const ok = res.ok;
+    el.className = "health " + (ok ? "on" : "off");
+    $("health-text").textContent = ok ? "服务正常" : "服务异常";
+  } catch (e) {
+    el.className = "health off";
+    $("health-text").textContent = "连不上";
+  }
+}
+
+/* ------------------------------------------------------------ 项目卡片 */
+
+function hookBadge(p) {
+  return p.hook && p.hook.id
+    ? '<span class="badge on">hook #' + esc(p.hook.id) + "</span>"
+    : '<span class="badge off">未注册</span>';
+}
+
+function renderCards() {
+  const box = $("cards");
+  const keyword = $("filter").value.trim().toLowerCase();
+  const list = STATE.projects.filter((p) =>
+    !keyword
+    || (p.name || "").toLowerCase().includes(keyword)
+    || (p.path_with_namespace || "").toLowerCase().includes(keyword));
+
+  $("proj-count").textContent = STATE.projects.length
+    ? `共 ${STATE.projects.length} 个项目，${STATE.projects.filter((p) => p.enabled).length} 个启用中`
+    : "还没有项目";
+
+  if (!list.length) {
+    box.innerHTML = `<div class="empty">
+      <h2>${STATE.projects.length ? "没有匹配的项目" : "还没有上线的项目"}</h2>
+      <div class="sub">${STATE.projects.length ? "换个关键字试试。" : "点右上角「添加项目」，从 GitLab 搜索并接入。"}</div>
+    </div>`;
+    return;
+  }
+
+  box.innerHTML = list.map((p) => {
+    const override = p.dingtalk && p.dingtalk.webhook
+      ? '<span class="badge warn">独立钉钉</span>' : "";
+    return `<div class="card${p.enabled ? "" : " is-off"}">
+      <div class="card-head">
+        <span class="card-name" title="${esc(p.name)}">${esc(p.name)}</span>
+        <span class="badge ${p.enabled ? "on" : "off"}">${p.enabled ? "启用" : "停用"}</span>
+      </div>
+      <div class="card-path"><code>${esc(p.path_with_namespace)}</code></div>
+      <div class="card-tags">${hookBadge(p)}${override}</div>
+      <div class="card-actions">
+        <button class="small" data-act="edit" data-id="${p.id}">编辑</button>
+        <button class="small" data-act="toggle" data-id="${p.id}">${p.enabled ? "停用" : "启用"}</button>
+        <button class="small danger" data-act="del" data-id="${p.id}">删除</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+/* ------------------------------------------------------------ 添加弹窗 */
+
+function renderResults() {
+  const box = $("gl-results");
+  if (!GL.results.length) {
+    box.innerHTML = '<div class="pad muted">没有搜到项目。换个关键字，或确认令牌有权限。</div>';
+    return;
+  }
+  box.innerHTML = GL.results.map((p, i) => {
+    const cls = "result" + (p.registered ? " locked" : "") + (GL.picked === i ? " sel" : "");
+    const tag = p.registered ? '<span class="badge off">已上线</span>' : "";
+    const desc = p.description ? `<div class="result-desc">${esc(p.description)}</div>` : "";
+    return `<div class="${cls}" data-idx="${i}">
+      <div class="result-main">
+        <div class="result-name">${esc(p.name)}</div>
+        <div class="result-path"><code>${esc(p.path_with_namespace)}</code></div>
+        ${desc}
+      </div>${tag}</div>`;
+  }).join("");
+}
+
+async function searchGitLab(query) {
+  const seq = ++GL.seq;
+  $("gl-results").innerHTML = '<div class="pad muted">搜索中…</div>';
+  try {
+    const data = await api("/admin/api/gitlab/projects?q=" + encodeURIComponent(query));
+    if (seq !== GL.seq) return; // 丢弃过期响应
+    GL.results = data.projects || [];
+    GL.picked = null;
+    renderResults();
+  } catch (e) {
+    if (seq !== GL.seq) return;
+    $("gl-results").innerHTML = '<div class="pad muted">' + esc(e.message) + "</div>";
+  }
+  $("modal-ok").disabled = GL.picked === null;
+}
+
+function openAdd() {
+  GL.results = []; GL.picked = null; GL.seq++;
+  $("gl-search").value = "";
+  $("use-global-dt").checked = true;
+  $("new-dt-webhook").value = "";
+  $("new-dt-secret").value = "";
+  $("auto-hook").checked = true;
+  $("dt-fields").classList.add("hidden");
+  $("modal-ok").disabled = true;
+  $("modal-ok").textContent = "添加";
+  const hasSecret = !!(STATE.settings && STATE.settings.gitlab_webhook_secret
+    && STATE.settings.gitlab_webhook_secret.set);
+  $("auto-hook-hint").textContent = hasSecret
+    ? ""
+    : "全局 Webhook Secret 未配置，自动注册会失败 —— 请先去「全局设置」补上。";
+  openOverlay("modal", true);
+  setTimeout(() => $("gl-search").focus(), 30);
+  searchGitLab("");
+}
+
+let searchTimer = null;
+$("gl-search").oninput = () => {
+  clearTimeout(searchTimer);
+  const value = $("gl-search").value.trim();
+  searchTimer = setTimeout(() => searchGitLab(value), 300);
+};
+
+$("gl-results").onclick = (ev) => {
+  const row = ev.target.closest(".result");
+  if (!row || row.classList.contains("locked")) return;
+  GL.picked = Number(row.dataset.idx);
+  renderResults();
+  $("modal-ok").disabled = false;
+};
+
+$("modal-close").onclick = $("modal-cancel").onclick = () => openOverlay("modal", false);
+$("use-global-dt").onchange = () => {
+  $("dt-fields").classList.toggle("hidden", $("use-global-dt").checked);
+};
+
+$("modal-ok").onclick = async () => {
+  if (GL.picked === null) return;
+  const picked = GL.results[GL.picked];
+  const body = {
+    path_with_namespace: picked.path_with_namespace,
+    register_hook: $("auto-hook").checked,
+  };
+  if (!$("use-global-dt").checked) {
+    body.dingtalk = {
+      webhook: $("new-dt-webhook").value.trim(),
+      secret: $("new-dt-secret").value,
+    };
+  }
+
+  const btn = $("modal-ok");
+  btn.disabled = true; btn.textContent = "添加中…";
+  try {
+    const res = await api("/admin/api/projects", { method: "POST", body });
+    openOverlay("modal", false);
+    await loadProjects();
+    if (res.hook_error) {
+      toast("已添加 " + picked.path_with_namespace + "，但 webhook 注册失败：" + res.hook_error, "err");
+    } else {
+      toast("已添加 " + picked.path_with_namespace, "ok");
+    }
+  } catch (e) {
+    toast(e.message, "err");
+    btn.disabled = false;
+  } finally {
+    btn.textContent = "添加";
+  }
+};
+
+/* ------------------------------------------------------------ 编辑弹窗 */
+
+let editingId = null;
+
+function openEdit(projectId) {
+  const p = STATE.projects.find((x) => x.id === projectId);
+  if (!p) return;
+  editingId = projectId;
+  const d = p.dingtalk || {};
+  const hasOwn = !!(d.webhook);
+
+  $("edit-title").textContent = "编辑 · " + p.path_with_namespace;
+  $("edit-name").value = p.name || "";
+  $("edit-enabled").checked = !!p.enabled;
+  $("edit-use-global-dt").checked = !hasOwn;
+  $("edit-dt-webhook").value = d.webhook || "";
+  $("edit-dt-secret").value = "";
+  $("edit-dt-secret").placeholder = "根据实际情况填写";
+  $("edit-dt-fields").classList.toggle("hidden", !hasOwn);
+  openOverlay("edit-modal", true);
+}
+
+$("edit-use-global-dt").onchange = () => {
+  $("edit-dt-fields").classList.toggle("hidden", $("edit-use-global-dt").checked);
+};
+$("edit-close").onclick = $("edit-cancel").onclick = () => openOverlay("edit-modal", false);
+
+$("edit-save").onclick = async () => {
+  const p = STATE.projects.find((x) => x.id === editingId);
+  if (!p) return;
+  const dingtalk = $("edit-use-global-dt").checked
+    ? { webhook: "", secret: "" }            // 清掉项目级覆盖，回落到全局
+    : { webhook: $("edit-dt-webhook").value.trim() };
+  const secret = $("edit-dt-secret").value;
+  if (secret) dingtalk.secret = secret;      // 留空则沿用已存的 secret
+
+  try {
+    await api("/admin/api/projects/" + editingId, {
+      method: "PUT",
+      body: { name: $("edit-name").value, enabled: $("edit-enabled").checked, dingtalk },
+    });
+    openOverlay("edit-modal", false);
+    toast("已保存 " + p.path_with_namespace, "ok");
+    await loadProjects();
+  } catch (e) { toast(e.message, "err"); }
+};
+
+/* ------------------------------------------------------------ 卡片操作 */
+
+$("cards").onclick = async (ev) => {
+  const btn = ev.target.closest("button[data-act]");
+  if (!btn) return;
+  const id = Number(btn.dataset.id);
+  const act = btn.dataset.act;
+  const p = STATE.projects.find((x) => x.id === id);
+
+  if (act === "edit") return openEdit(id);
+
+  if (act === "toggle") {
+    btn.disabled = true;
+    try {
+      await api("/admin/api/projects/" + id, { method: "PUT", body: { enabled: !p.enabled } });
+      toast((p.enabled ? "已停用 " : "已启用 ") + p.path_with_namespace, "ok");
+      await loadProjects();
+    } catch (e) { toast(e.message, "err"); btn.disabled = false; }
+    return;
+  }
+
+  if (act === "del") {
+    if (!confirm("删除该项目？")) return;
+    const delHook = confirm("同时删除 GitLab 上的 webhook 吗？\n确定 = 删，取消 = 保留");
+    try {
+      await api(`/admin/api/projects/${id}?delete_hook=${delHook}`, { method: "DELETE" });
+      toast("已删除 " + p.path_with_namespace, "ok");
+      await loadProjects();
+    } catch (e) { toast(e.message, "err"); }
+  }
+};
+
+$("filter").oninput = renderCards;
+
+/* ------------------------------------------------------------ 抽屉 */
+
+function openDrawer(on) {
+  $("drawer").classList.toggle("open", on);
+  $("drawer-scrim").classList.toggle("open", on);
+}
+$("drawer-btn").onclick = () => openDrawer(true);
+$("drawer-close").onclick = $("drawer-scrim").onclick = () => openDrawer(false);
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  openDrawer(false);
+  openOverlay("modal", false);
+  openOverlay("edit-modal", false);
+});
+
+/* ------------------------------------------------------------ 配置渲染 */
+
+function setField(id, value) {
+  const el = $(id);
+  if (el) el.value = value || "";
+}
+
+/* 服务地址校验，规则与后端 _clean_public_base_url 保持一致。
+   返回错误文案，通过校验返回空串。 */
+function validateBaseUrl(value) {
+  if (!value) return "服务地址不能为空";
+  if (!/^https?:\/\//i.test(value)) return "服务地址要以 http:// 或 https:// 开头";
+
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch (e) {
+    return "服务地址格式不正确";
+  }
+  if (!parsed.hostname) return "服务地址缺少主机名";
+
+  // 后缀由后端 _webhook_url() 拼，填了会双写成 /webhook/webhook
+  if (/\/webhook\/?$/i.test(value)) return "服务地址不要带 /webhook 后缀，代码会自动拼上";
+  return "";
+}
+
+function renderSettings() {
+  const s = STATE.settings || {};
+  const llm = s.llm || {}, dt = s.dingtalk || {};
+
+  setField("llm-base", llm.base_url && llm.base_url.value);
+  setField("llm-model", llm.model && llm.model.value);
+  $("llm-key").value = "";
+  $("llm-key").placeholder = llm.api_key && llm.api_key.set ? llm.api_key.value + "（留空不改）" : "未设置";
+  $("llm-key-state").textContent = llm.api_key ? llm.api_key.source : "";
+
+  setField("dt-webhook", dt.webhook && dt.webhook.value);
+  $("dt-webhook-state").textContent = dt.webhook ? dt.webhook.source : "";
+  $("dt-secret").value = "";
+  $("dt-secret").placeholder = "根据实际情况填写";
+  $("dt-secret-state").textContent = dt.secret ? dt.secret.source : "";
+
+  $("wh-secret").value = (s.gitlab_webhook_secret && s.gitlab_webhook_secret.value) || "";
+  setField("base-url", s.public_base_url && s.public_base_url.value);
+  $("push-comment").checked = !!(s.push_comment_enabled && s.push_comment_enabled.value);
+
+  $("env-info").innerHTML = Object.entries(STATE.env || {}).map(([k, v]) =>
+    `<div class="env-item"><label>${esc(k)}</label><input type="text" disabled value="${esc(v)}"></div>`
+  ).join("");
+}
+
+async function loadProjects() {
+  const data = await api("/admin/api/projects");
+  STATE.projects = (data.projects || []).sort((a, b) => a.id - b.id);
+  renderCards();
+}
+
+async function loadSettings() {
+  const data = await api("/admin/api/settings");
+  STATE.settings = data.settings || {};
+  STATE.env = data.env || {};
+  renderSettings();
+}
+
+async function loadWebhookInfo() {
+  const info = await api("/admin/api/webhook-info");
+  if (!$("wh-secret").value) $("wh-secret").value = info.secret || "";
+
+  // 服务地址留空时把推断值当占位，让人看得出实际会往 GitLab 注册成什么
+  const inferred = (info.url || "").replace(/\/webhook$/, "");
+  const input = $("base-url");
+  if (!input.value.trim()) {
+    input.placeholder = inferred || "http://<主机IP>:5107";
+  }
+}
+
+async function loadAll() {
+  await Promise.all([loadProjects(), loadSettings()]);
+  await loadWebhookInfo();
+}
+
+/* ------------------------------------------------------------ 配置保存 */
+
+$("dt-save").onclick = async () => {
+  const dingtalk = { webhook: $("dt-webhook").value.trim() };
+  if ($("dt-secret").value) dingtalk.secret = $("dt-secret").value;
+  try {
+    await api("/admin/api/settings", { method: "PUT", body: { dingtalk } });
+    toast("钉钉配置已保存（worker 无需重启即生效）", "ok");
+    await loadSettings();
+  } catch (e) { toast(e.message, "err"); }
+};
+
+$("llm-save").onclick = async () => {
+  const llm = { base_url: $("llm-base").value.trim(), model: $("llm-model").value.trim() };
+  if ($("llm-key").value) llm.api_key = $("llm-key").value;
+  try {
+    await api("/admin/api/settings", { method: "PUT", body: { llm } });
+    toast("模型配置已保存（worker 无需重启即生效）", "ok");
+    await loadSettings();
+  } catch (e) { toast(e.message, "err"); }
+};
+
+$("base-save").onclick = async () => {
+  const url = $("base-url").value.trim();
+  const invalid = validateBaseUrl(url);
+  if (invalid) {
+    toast(invalid, "err");
+    $("base-url").focus();
+    return;
+  }
+
+  const btn = $("base-save");
+  btn.disabled = true;
+  try {
+    const res = await api("/admin/api/settings", {
+      method: "PUT", body: { public_base_url: url },
+    });
+    await loadSettings();
+    await loadWebhookInfo();
+    await loadProjects();
+
+    const sync = res.hook_sync;
+    if (!sync || (!sync.updated && !sync.failed)) {
+      toast("服务地址已保存", "ok");
+    } else {
+      const parts = [`已同步 ${sync.updated} 个项目的 webhook`];
+      if (sync.skipped) parts.push(`${sync.skipped} 个无需变更`);
+      if (sync.failed) parts.push(`${sync.failed} 个失败，请检查令牌权限`);
+      toast(parts.join("，"), sync.failed ? "err" : "ok");
+    }
+  } catch (e) {
+    toast(e.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+$("push-comment").onchange = async () => {
+  const box = $("push-comment");
+  const wanted = box.checked;
+  box.disabled = true;
+  try {
+    await api("/admin/api/settings", {
+      method: "PUT", body: { push_comment_enabled: wanted },
+    });
+    toast(wanted ? "已开启：push 会回评完整报告到 commit" : "已关闭 push 回评", "ok");
+    await loadSettings();
+  } catch (e) {
+    box.checked = !wanted;   // 保存失败就还原勾选状态
+    toast(e.message, "err");
+  } finally {
+    box.disabled = false;
+  }
+};
+
+async function copyText(value) {
+  const text = (value || "").trim();
+  if (!text) return toast("没有可复制的内容", "err");
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {
+    // 页面走 http 时不是安全上下文，navigator.clipboard 不可用，退回 execCommand
+    const tmp = document.createElement("textarea");
+    tmp.value = text;
+    tmp.style.position = "fixed";
+    tmp.style.opacity = "0";
+    document.body.appendChild(tmp);
+    tmp.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
+    tmp.remove();
+    if (!ok) return toast("复制失败，请手动选中复制", "err");
+  }
+  toast("已复制到剪贴板", "ok");
+}
+
+$("wh-secret-copy").onclick = () => copyText($("wh-secret").value);
+
+/* ------------------------------------------------------------ 登录 / 启动 */
+
+$("login-btn").onclick = doLogin;
+$("login-password").onkeydown = (e) => { if (e.key === "Enter") doLogin(); };
+
+async function doLogin() {
+  $("login-error").textContent = "";
+  $("login-btn").disabled = true;
+  try {
+    await api("/admin/api/login", { method: "POST", body: { password: $("login-password").value } });
+    $("login-password").value = "";
+    showLogin(false);
+    await loadAll();
+  } catch (e) {
+    $("login-error").textContent = e.message;
+  } finally {
+    $("login-btn").disabled = false;
+  }
+}
+
+$("logout-btn").onclick = async () => {
+  try { await api("/admin/api/logout", { method: "POST" }); } catch (e) { /* 忽略 */ }
+  showLogin(true);
+};
+
+$("add-btn").onclick = openAdd;
+
+(async () => {
+  pollHealth();
+  setInterval(pollHealth, 30000);
+  try {
+    await api("/admin/api/session");
+    showLogin(false);
+    await loadAll();
+  } catch (e) {
+    showLogin(true);
+  }
+})();
+</script>
+</body>
+</html>

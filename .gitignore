@@ -1,0 +1,27 @@
+# 密钥与环境变量
+.env
+.env.*
+# 模板必须进版本库，否则新克隆拿不到部署入口（上面 .env.* 会连它一起忽略）
+!.env.example
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 虚拟环境
+.venv/
+venv/
+env/
+
+# 运行数据
+data/
+*.log

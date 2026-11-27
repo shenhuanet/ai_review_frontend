@@ -1,0 +1,52 @@
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  ngrok:
+    image: ngrok/ngrok:latest
+    restart: unless-stopped
+    # 免费版分配的是固定域名，隧道地址不变，所以 --url 直接复用 PUBLIC_BASE_URL，
+    # 域名只写一处，避免两边不同步。
+    # 约束：PUBLIC_BASE_URL 必须正好是 ngrok 分配的域名、不带路径前缀。
+    # 转发目标是 compose 网络内的「服务名:容器端口」，不是宿主映射的 5107。
+    # 另需在 .env 填 NGROK_AUTHTOKEN，否则用不了固定域名。
+    command: http api:8000 --log=stdout --url=${PUBLIC_BASE_URL}
+    environment:
+      - NGROK_AUTHTOKEN=${NGROK_AUTHTOKEN}
+    depends_on:
+      - api
+
+  api:
+    build: .
+    ports:
+      - "5107:8000"
+    env_file: .env
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - repo_data:/data/repos
+    restart: unless-stopped
+
+  worker:
+    build: .
+    command: celery -A app.core.celery_app worker --loglevel=INFO --pool=solo
+    env_file: .env
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - repo_data:/data/repos
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  repo_data:

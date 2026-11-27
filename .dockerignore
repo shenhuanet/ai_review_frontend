@@ -1,0 +1,23 @@
+# 密钥：绝不能进镜像层，否则 docker save 就能把 token 捞出来
+.env
+.env.*
+# 本地环境 / 版本库 / 缓存
+.venv
+venv
+env
+.git
+.gitignore
+.idea
+.vscode
+__pycache__
+*.py[cod]
+*.egg-info
+.pytest_cache
+.mypy_cache
+.ruff_cache
+# 运行数据与日志
+data
+*.log
+# 构建无关
+README.md
+.git-hooks
